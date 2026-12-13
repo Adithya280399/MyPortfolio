@@ -65,10 +65,13 @@
 
     nav.classList.toggle('is-scrolled', y > 10);
     const menuOpen = document.body.classList.contains('menu-open');
-    if (!menuOpen) nav.classList.toggle('is-hidden', y > lastY && y > 400);
+    // Hide while scrolling down, show again on any scroll up (ignore tiny jitter)
+    if (Math.abs(y - lastY) > 6 || y <= 80) {
+      if (!menuOpen) nav.classList.toggle('is-hidden', y > lastY && y > 80);
+      lastY = y;
+    }
     toTop.classList.toggle('is-visible', y > 600);
 
-    lastY = y;
     updateActive();
     ticking = false;
   }
@@ -335,7 +338,7 @@
     { group: 'Actions', label: 'Download cover letter', icon: 'i-file', hint: 'PDF', run: download('AdithyaSuresh_CoverLetter.pdf') },
     { group: 'Actions', label: 'Copy email address', icon: 'i-copy', hint: 'adithyasuresh470@gmail.com', run: () => copyText('adithyasuresh470@gmail.com') },
     { group: 'Actions', label: 'Send an email', icon: 'i-mail', run: () => { location.href = 'mailto:adithyasuresh470@gmail.com'; } },
-    { group: 'Links', label: 'LinkedIn', icon: 'i-linkedin', hint: 'Opens in new tab', run: openUrl('https://www.linkedin.com/in/suresh-a-726543440/') },
+    { group: 'Links', label: 'LinkedIn', icon: 'i-linkedin', hint: 'Opens in new tab', run: openUrl('https://www.linkedin.com/in/a-suresh-726543440/') },
     { group: 'Links', label: 'GitHub', icon: 'i-github', hint: 'Opens in new tab', run: openUrl('https://github.com/adithya280399') },
     ...[['hero', 'Home'], ['about', 'About'], ['experience', 'Experience'], ['skills', 'Skills'], ['projects', 'Projects'],
         ['education', 'Education'], ['certifications', 'Certifications'], ['awards', 'Awards'], ['contact', 'Contact']]
@@ -412,6 +415,212 @@
     } else if (e.key === '/' && !cmdk.open && !/input|textarea/i.test(document.activeElement.tagName)) {
       e.preventDefault(); openCmdk();
     }
+  });
+
+  /* ---------- Ask-me chat ---------- */
+  // Messages are delivered by FormSubmit (formsubmit.co): no backend needed.
+  // The first message ever sent triggers a one-time "Activate form" email to this inbox.
+  const CHAT_ENDPOINT = 'https://formsubmit.co/ajax/adithyasuresh470@gmail.com';
+  const ANSWERS = {
+    now: {
+      q: 'What are you working on now?',
+      a: [
+        '<strong>By day:</strong> I\'m a Senior Software Developer at <strong>In Rhythm</strong>, working with <strong>Goldman Sachs</strong>. I move enterprise apps to the cloud, fix tech-risk vulnerabilities before they become problems, and draw a lot of system-design boxes and arrows.',
+        '<strong>By night:</strong> I\'m building <strong>AI Scout</strong>, a self-hosted hub for keeping up with AI. It gathers research papers (Hugging Face, arXiv), AI lab blogs, Hacker News threads and MCP tools into one searchable, tagged feed.',
+        'It also teaches AI development through a <strong>7-stage roadmap</strong>, from LLM basics through RAG, agents and MCP, with quizzes, spaced review, notes, weekly goals and an AI tutor. It even handles a whole class, with private student accounts and an admin view.',
+        'Under the hood: <strong>Next.js, FastAPI and Postgres + pgvector</strong>, running on <strong>Ollama</strong> so it\'s free, private and happy on a CPU-only machine. Chat can switch to the Claude API when it wants to show off, and Docker handles production.',
+        'Basically, keeping up with AI became a full-time job, so I built a tool to do it for me. 🤖'
+      ]
+    },
+    stack: {
+      q: 'What\'s your tech stack?',
+      a: [
+        'Backend engineer at heart. <strong>Java + Spring Boot</strong> and <strong>Python (FastAPI)</strong> are home, with Go, Node.js and TypeScript when the job calls for them.',
+        'I build <strong>REST APIs and microservices</strong>, use <strong>Kafka</strong> for events, <strong>Redis</strong> when things need to be fast, and <strong>PostgreSQL / MongoDB</strong> when they need to be remembered. Shipping runs on <strong>Docker, Kubernetes, Jenkins CI/CD, AWS</strong> (Lambda, S3, RDS, SQS) and Azure.',
+        'What I enjoy most is <strong>system design</strong>: caching strategy, event-driven architecture, fault tolerance, scaling, and the trade-offs between them. My favourite answer is "it depends", followed by a diagram of exactly what it depends on.',
+        'And lately, <strong>cloud migration</strong>: re-architecting legacy services for the cloud without the business noticing the floor moved. ☁️'
+      ]
+    },
+    industries: {
+      q: 'What industries do you have experience in?',
+      a: [
+        'Three so far: <strong>Insurance</strong>, <strong>Healthcare</strong> and <strong>Investment Banking</strong>.',
+        'Insurance claims and billing platforms at EY, healthcare AI at UNT, and now investment banking with Goldman Sachs.'
+      ]
+    },
+    roles: {
+      q: 'Are you open to new roles?',
+      a: [
+        '<strong>Yes, I\'m open to new roles!</strong> New problems keep the work exciting, keep me relevant, and give me a reason to try new things out in real projects.',
+        'If your team is building something interesting in backend, distributed systems or applied AI, I\'d love to hear about it. Type a message below and it lands straight in my inbox. 📬'
+      ]
+    }
+  };
+
+  const chatLog = $('#chat-log');
+  const chatChips = $('#chat-chips');
+  const chatForm = $('#chat-form');
+  const chatInput = $('#chat-input');
+  const chatSend = $('#chat-send');
+  const chatLabel = $('#chat-input-label');
+  const chat = { step: 'message', message: '', busy: false };
+  const wait = ms => new Promise(r => setTimeout(r, reduceMotion ? 0 : ms));
+
+  function scrollChat() { chatLog.scrollTop = chatLog.scrollHeight; }
+
+  function addMsg(kind, paragraphs, { html = false, extra = '' } = {}) {
+    const row = document.createElement('div');
+    row.className = `msg msg-${kind} ${extra}`.trim();
+    if (kind !== 'user') {
+      const spark = document.createElement('span');
+      spark.className = 'msg-spark'; spark.setAttribute('aria-hidden', 'true');
+      spark.textContent = extra.includes('msg-ok') ? '✓' : '✦';
+      row.appendChild(spark);
+    }
+    const body = document.createElement('div');
+    body.className = 'msg-body';
+    if (kind === 'user') body.textContent = paragraphs;
+    else paragraphs.forEach(t => { const p = document.createElement('p'); p[html ? 'innerHTML' : 'textContent'] = t; body.appendChild(p); });
+    row.appendChild(body);
+    chatLog.appendChild(row);
+    scrollChat();
+    return row;
+  }
+
+  async function botSay(paragraphs, opts = {}) {
+    const row = document.createElement('div');
+    row.className = 'msg msg-bot';
+    row.innerHTML = '<span class="msg-spark" aria-hidden="true">✦</span><div class="msg-body"><span class="typing" aria-label="Typing"><i></i><i></i><i></i></span></div>';
+    chatLog.appendChild(row); scrollChat();
+    await wait(700 + Math.min(paragraphs.join(' ').length, 400));
+    row.remove();
+    // Reveal paragraph by paragraph, so it feels like a reply being written
+    const msg = addMsg('bot', [], opts);
+    const body = $('.msg-body', msg);
+    for (const t of paragraphs) {
+      const p = document.createElement('p');
+      p[opts.html ? 'innerHTML' : 'textContent'] = t;
+      p.style.animation = 'msg-in .4s var(--ease) both';
+      body.appendChild(p); scrollChat();
+      await wait(260);
+    }
+    return msg;
+  }
+
+  function setBusy(b) {
+    chat.busy = b;
+    $$('.chat-chip', chatChips).forEach(c => { c.disabled = b; });
+    chatSend.disabled = b;
+  }
+
+  function setStep(step) {
+    chat.step = step;
+    if (step === 'email') {
+      chatInput.placeholder = 'your.email@example.com';
+      chatLabel.textContent = 'Your email address';
+      chatInput.setAttribute('inputmode', 'email');
+    } else {
+      chatInput.placeholder = 'Type a message to Adithya…';
+      chatLabel.textContent = 'Your message to Adithya';
+      chatInput.removeAttribute('inputmode');
+    }
+  }
+
+  chatChips.addEventListener('click', async e => {
+    const chip = e.target.closest('.chat-chip');
+    if (!chip || chat.busy) return;
+    const key = chip.dataset.q;
+    chip.parentElement.remove();
+    setBusy(true);
+    if (key === 'other') {
+      addMsg('user', 'Something else');
+      await botSay(['Sure! Type your message below: a question, an opportunity, or just a hello. I\'ll ask for your email so Adithya can reply.']);
+      setBusy(false);
+      chatInput.focus({ preventScroll: true });
+      return;
+    }
+    addMsg('user', ANSWERS[key].q);
+    await botSay(ANSWERS[key].a, { html: true });
+    setBusy(false);
+  });
+
+  function autosize() {
+    chatInput.style.height = 'auto';
+    chatInput.style.height = `${Math.min(chatInput.scrollHeight, 160)}px`;
+  }
+  chatInput.addEventListener('input', autosize);
+  chatInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); chatForm.requestSubmit(); }
+  });
+
+  async function deliver(email, message) {
+    const honey = $('.chat-honey', chatForm).value;
+    if (honey) return true; // bot filled the hidden field: pretend it worked
+    const res = await fetch(CHAT_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        email,
+        message,
+        _replyto: email,
+        _subject: `Portfolio message from ${email}`,
+        _template: 'table',
+        _captcha: 'false'
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    return res.ok && String(data.success) === 'true';
+  }
+
+  chatForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (chat.busy) return;
+    const text = chatInput.value.trim();
+    if (!text) { chatInput.focus(); return; }
+
+    if (chat.step === 'message') {
+      chat.message = text;
+      addMsg('user', text);
+      chatInput.value = ''; autosize();
+      setBusy(true);
+      setStep('email');
+      await botSay(['Got it! What\'s the best email for Adithya to reply to?']);
+      setBusy(false);
+      chatInput.focus({ preventScroll: true });
+      return;
+    }
+
+    // step === 'email'
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(text)) {
+      addMsg('user', text);
+      chatInput.value = ''; autosize();
+      setBusy(true);
+      await botSay(['Hmm, that doesn\'t look like an email address. Could you check it and try again?']);
+      setBusy(false);
+      chatInput.focus({ preventScroll: true });
+      return;
+    }
+
+    addMsg('user', text);
+    chatInput.value = ''; autosize();
+    setBusy(true);
+    let ok = false;
+    try { ok = await deliver(text, chat.message); } catch { ok = false; }
+    if (ok) {
+      await botSay([
+        'Message sent! Adithya has been notified by email.',
+        `You'll hear back at ${text} soon. Thanks for reaching out!`
+      ], { extra: 'msg-ok' });
+      chat.message = '';
+      setStep('message');
+    } else {
+      await botSay([
+        'Sorry, the message couldn\'t be sent just now. Please press send again in a moment, or email adithyasuresh470@gmail.com directly.'
+      ]);
+      // Keep the message and email so a retry needs only one click
+      chatInput.value = text; autosize();
+    }
+    setBusy(false);
   });
 
   onScroll();

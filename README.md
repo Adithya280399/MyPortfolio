@@ -49,5 +49,5 @@ npx serve .
 ## Contact
 
 - Email: [adithyasuresh470@gmail.com](mailto:adithyasuresh470@gmail.com)
-- LinkedIn: [suresh-a-726543440](https://www.linkedin.com/in/suresh-a-726543440/)
+- LinkedIn: [a-suresh-726543440](https://www.linkedin.com/in/a-suresh-726543440/)
 - GitHub: [@adithya280399](https://github.com/adithya280399)
